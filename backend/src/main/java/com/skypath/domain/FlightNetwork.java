@@ -71,6 +71,10 @@ public final class FlightNetwork {
         }
         return departures.subList(start, end);
     }
+    /*
+
+    Binary Search for optimized search of first flight object of departure at/after start Instant
+     */
 
     private static int firstDepartingAtOrAfter(List<Flight> departures, Instant instant) {
         int lo = 0;
