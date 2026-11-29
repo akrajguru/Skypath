@@ -67,6 +67,8 @@ export default function App() {
 
   useEffect(() => {
     const fromUrl = paramsFromUrl()
+    // Syncing from an external source (the URL) on mount is exactly what effects are for.
+    // oxlint-disable-next-line react/set-state-in-effect
     if (fromUrl) void runSearch(fromUrl)
   }, [runSearch])
 
