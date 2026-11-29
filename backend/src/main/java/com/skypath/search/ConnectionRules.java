@@ -58,10 +58,10 @@ public record ConnectionRules(
     }
 
     public boolean canConnect(Flight inbound, Flight outbound) {
-        //redundant check
-//        if (!inbound.destination().code().equals(outbound.origin().code())) {
-//            return false;
-//        }
+        //redundant check, keeping it for function re-usability
+        if (!inbound.destination().code().equals(outbound.origin().code())) {
+            return false;
+        }
         Duration layover = Duration.between(inbound.arrival(), outbound.departure());
         return layover.compareTo(minimumLayover(inbound, outbound)) >= 0 && layover.compareTo(maxLayover) <= 0;
     }

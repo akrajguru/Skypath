@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.time.LocalDate;
 
 /**
  * Immutable, read-optimised view of the dataset.
@@ -56,6 +57,32 @@ public final class FlightNetwork {
     /** All flights leaving {@code airportCode}, ordered by departure instant. */
     public List<Flight> departuresFrom(String airportCode) {
         return departuresByAirport.getOrDefault(airportCode, List.of());
+    }
+
+    /** Flights leaving {@code airportCode} on the given local calendar date, ordered by departure. */
+    public List<Flight> departuresOn(String airportCode, LocalDate date) {
+        List<Flight> departures = departuresFrom(airportCode);
+        int start = firstDepartingOnOrAfter(departures, date);
+        int end = start;
+        while (end < departures.size() && departures.get(end).localDepartureDate().equals(date)) {
+            end++;
+        }
+        return departures.subList(start, end);
+    }
+
+    /** Lower-bound binary search: index of the first flight whose local departure date is not before {@code date}. */
+    private static int firstDepartingOnOrAfter(List<Flight> departures, LocalDate date) {
+        int lo = 0;
+        int hi = departures.size();
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (departures.get(mid).localDepartureDate().isBefore(date)) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
     }
 
     /**

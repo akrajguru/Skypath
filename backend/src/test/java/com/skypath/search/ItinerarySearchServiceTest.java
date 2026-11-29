@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+
+import com.skypath.domain.Flight;
+import com.skypath.domain.FlightNetwork;
 import org.junit.jupiter.api.Test;
 
 class ItinerarySearchServiceTest {
@@ -126,5 +129,96 @@ class ItinerarySearchServiceTest {
     void returnsEmptyForADateWithNoFlights() {
         TestNetwork n = new TestNetwork().flight("D1", "JFK", "LAX", "2024-03-15T08:00", "2024-03-15T11:00", 400);
         assertThat(service(n).search("JFK", "LAX", LocalDate.of(2025, 1, 1))).isEmpty();
+    }
+
+    private static List<String> numbers(List<Flight> flights) {
+        return flights.stream().map(Flight::flightNumber).toList();
+    }
+
+    @Test
+    void departuresOnReturnsOnlyFlightsOnThatDateSortedByTime() {
+        FlightNetwork network = new TestNetwork()
+                .flight("LATE", "JFK", "ORD", "2024-03-15T18:00", "2024-03-15T19:30", 1)
+                .flight("EARLY", "JFK", "LAX", "2024-03-15T06:00", "2024-03-15T09:00", 1)
+                .flight("NEXT", "JFK", "LAX", "2024-03-16T08:00", "2024-03-16T11:00", 1)
+                .build();
+
+        assertThat(numbers(network.departuresOn("JFK", DAY))).containsExactly("EARLY", "LATE");
+        assertThat(numbers(network.departuresOn("JFK", DAY.plusDays(1)))).containsExactly("NEXT");
+    }
+
+    @Test
+    void departuresOnDoesNotMixAirports() {
+        FlightNetwork network = new TestNetwork()
+                .flight("A", "JFK", "ORD", "2024-03-15T08:00", "2024-03-15T09:30", 1)
+                .flight("B", "LGA", "ORD", "2024-03-15T08:00", "2024-03-15T09:30", 1)
+                .build();
+
+        assertThat(numbers(network.departuresOn("JFK", DAY))).containsExactly("A");
+        assertThat(numbers(network.departuresOn("LGA", DAY))).containsExactly("B");
+    }
+
+    @Test
+    void departuresOnIsEmptyForUnknownAirportOrDateWithNoFlights() {
+        FlightNetwork network = new TestNetwork()
+                .flight("A", "JFK", "ORD", "2024-03-15T08:00", "2024-03-15T09:30", 1)
+                .build();
+
+        assertThat(network.departuresOn("XXX", DAY)).isEmpty();
+        assertThat(network.departuresOn("JFK", DAY.plusDays(1))).isEmpty();
+        assertThat(network.departuresOn("LAX", DAY)).isEmpty();
+    }
+
+    @Test
+    void departuresOnGroupsByLocalDateAtOriginNotUtc() {
+        // 22:00 in New York is 02:00 UTC on the 16th, but the ticket date is the 15th.
+        FlightNetwork network = new TestNetwork()
+                .flight("NY", "JFK", "ORD", "2024-03-15T22:00", "2024-03-15T23:30", 1)
+                .flight("LA", "LAX", "DEN", "2024-03-15T20:00", "2024-03-15T23:00", 1)
+                .build();
+
+        assertThat(numbers(network.departuresOn("JFK", DAY))).containsExactly("NY");
+        assertThat(network.departuresOn("JFK", DAY.plusDays(1))).isEmpty();
+        assertThat(numbers(network.departuresOn("LAX", DAY))).containsExactly("LA");
+        assertThat(network.departuresOn("LAX", DAY.plusDays(1))).isEmpty();
+    }
+
+    @Test
+    void searchOnlyStartsFromFlightsOnTheRequestedDate() {
+        TestNetwork n = new TestNetwork()
+                .flight("TODAY", "JFK", "LAX", "2024-03-15T08:00", "2024-03-15T11:00", 1)
+                .flight("TOMORROW", "JFK", "LAX", "2024-03-16T08:00", "2024-03-16T11:00", 1);
+
+        assertThat(ids(service(n).search("JFK", "LAX", DAY))).containsExactly("TODAY");
+        assertThat(ids(service(n).search("JFK", "LAX", DAY.plusDays(1)))).containsExactly("TOMORROW");
+        assertThat(service(n).search("JFK", "LAX", DAY.plusDays(2))).isEmpty();
+    }
+
+    @Test
+    void connectionsMayCrossMidnightWhileOnlyTheFirstLegIsDateFiltered() {
+        TestNetwork n = new TestNetwork()
+                .flight("A", "JFK", "ORD", "2024-03-15T23:00", "2024-03-16T00:30", 1)
+                .flight("B", "ORD", "LAX", "2024-03-16T01:30", "2024-03-16T03:00", 1);
+
+        assertThat(ids(service(n).search("JFK", "LAX", DAY))).containsExactly("A-B");
+        assertThat(service(n).search("JFK", "LAX", DAY.plusDays(1))).isEmpty();
+    }
+
+    @Test
+    void domesticTripNeverRoutesThroughAnotherCountry() {
+        TestNetwork n = new TestNetwork()
+                .flight("D1", "JFK", "ORD", "2024-03-15T06:00", "2024-03-15T07:30", 1)
+                .flight("D2", "ORD", "LAX", "2024-03-15T09:30", "2024-03-15T12:00", 1)   // all-US route
+                .flight("F1", "JFK", "LHR", "2024-03-15T06:00", "2024-03-15T18:00", 1)
+                .flight("F2", "LHR", "LAX", "2024-03-15T21:00", "2024-03-15T23:30", 1);  // via London
+        assertThat(ids(service(n).search("JFK", "LAX", DAY))).containsExactly("D1-D2");
+    }
+
+    @Test
+    void internationalTripMayStillConnectThroughAThirdCountry() {
+        TestNetwork n = new TestNetwork()
+                .flight("F1", "JFK", "LHR", "2024-03-15T06:00", "2024-03-15T18:00", 1)
+                .flight("F2", "LHR", "CDG", "2024-03-15T20:00", "2024-03-15T22:00", 1);
+        assertThat(ids(service(n).search("JFK", "CDG", DAY))).containsExactly("F1-F2");
     }
 }

@@ -60,25 +60,25 @@ public class ItinerarySearchService {
             throw new SearchException(SearchException.Reason.SAME_ORIGIN_AND_DESTINATION, "destination",
                     "Origin and destination must be different airports");
         }
-
+        boolean domesticOnly = origin.sameCountryAs(destination);
         List<Itinerary> results = new ArrayList<>();
         Deque<Flight> path = new ArrayDeque<>();
         Set<String> visited = new HashSet<>();
         visited.add(origin.code());
 
-        for (Flight first : network.departuresFrom(origin.code())) {
-            // The requested date is the departure date as printed on the ticket, i.e. local to the origin.
-            if (first.localDepartureDate().equals(date)) {
-                extend(first, destination, path, visited, results);
-            }
+        for (Flight first : network.departuresOn(origin.code(), date)) {
+                extend(first, destination, path, visited, results, domesticOnly);
         }
 
         results.sort(RESULT_ORDER);
         return results;
     }
 
-    private void extend(Flight flight, Airport destination, Deque<Flight> path, Set<String> visited, List<Itinerary> results) {
+    private void extend(Flight flight, Airport destination, Deque<Flight> path, Set<String> visited, List<Itinerary> results, boolean domesticOnly) {
         String arrivalCode = flight.destination().code();
+        if (domesticOnly && !flight.destination().sameCountryAs(destination)) {
+            return; // a domestic trip never routes through another country
+        }
         if (!visited.add(arrivalCode)) {
             return; // would revisit an airport
         }
@@ -96,7 +96,7 @@ public class ItinerarySearchService {
             for (Flight next : network.departuresBetween(arrivalCode, earliest, latest)) {
                 // The window above used the smaller minimum; apply the exact domestic/international rule here.
                 if (rules.canConnect(flight, next)) {
-                    extend(next, destination, path, visited, results);
+                    extend(next, destination, path, visited, results, domesticOnly);
                 }
             }
         } finally {
