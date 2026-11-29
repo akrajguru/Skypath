@@ -3,6 +3,8 @@ package com.skypath.search;
 import com.skypath.domain.Airport;
 import com.skypath.domain.Flight;
 import com.skypath.domain.FlightNetwork;
+import org.springframework.cache.annotation.Cacheable;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayDeque;
@@ -52,7 +54,7 @@ public class ItinerarySearchService {
         this.network = network;
         this.rules = rules;
     }
-
+    @Cacheable("searches")
     public List<Itinerary> search(String originCode, String destinationCode, LocalDate date) {
         Airport origin = requireAirport(originCode, "origin");
         Airport destination = requireAirport(destinationCode, "destination");

@@ -14,6 +14,13 @@ skypath:
     max-layover: 6h
     max-segments: 3
 
+spring:
+  cache:
+    type: caffeine
+    cache-names: searches
+    caffeine:
+      spec: maximumSize=100
+
 management:
   endpoints:
     web:
