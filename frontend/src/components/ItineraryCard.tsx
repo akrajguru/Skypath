@@ -1,5 +1,5 @@
 import type { Itinerary } from '../api/types'
-import { dayOffset, formatDayOffset, formatDuration, formatLocalTime, formatPrice, stopsLabel } from '../lib/format'
+import { arrivesBeforeDepartureLocally, dayOffset, formatDayOffset, formatDuration, formatLocalTime, formatPrice, stopsLabel } from '../lib/format'
 
 interface Props {
   itinerary: Itinerary
@@ -10,6 +10,7 @@ export function ItineraryCard({ itinerary, badges = [] }: Props) {
   const first = itinerary.segments[0]
   const last = itinerary.segments[itinerary.segments.length - 1]
   const arrivalShift = formatDayOffset(dayOffset(first.departureTime, last.arrivalTime))
+  const crossesDateLine = itinerary.segments.some((s) => arrivesBeforeDepartureLocally(s.departureTime, s.arrivalTime))
   const route = [first.origin.code, ...itinerary.segments.map((s) => s.destination.code)].join(' → ')
 
   return (
@@ -30,6 +31,11 @@ export function ItineraryCard({ itinerary, badges = [] }: Props) {
         <div className="itinerary__meta">
           <span className="route">{route}</span>
           <span className={`stops stops--${Math.min(itinerary.stops, 2)}`}>{stopsLabel(itinerary.stops)}</span>
+          {crossesDateLine && (
+            <span className="badge badge--muted" title="Local arrival time is earlier than local departure time">
+              Crosses date line
+            </span>
+          )}
           {badges.map((b) => (
             <span key={b} className="badge">
               {b}

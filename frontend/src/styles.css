@@ -88,7 +88,8 @@ button.primary:hover:not(:disabled) { background: var(--accent-strong); }
 .stops { font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; background: #eef2fb; color: var(--accent-strong); }
 .stops--0 { background: #e5f5ec; color: var(--ok); }
 .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: #fff; }
-.badge--muted { background: #fff1d6; color: var(--warn); margin-left: 8px; }
+.badge--muted { background: #fff1d6; color: var(--warn); }
+.layover .badge--muted { margin-left: 8px; }
 .itinerary__totals { text-align: right; display: flex; flex-direction: column; }
 .price { font-size: 1.35rem; font-weight: 700; }
 .duration { color: var(--muted); font-size: 0.88rem; }

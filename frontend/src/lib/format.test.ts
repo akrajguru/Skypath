@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayOffset, formatDayOffset, formatDuration, formatLocalTime, stopsLabel } from './format'
+import { arrivesBeforeDepartureLocally, dayOffset, formatDayOffset, formatDuration, formatLocalTime, stopsLabel } from './format'
 
 describe('formatDuration', () => {
   it.each([
@@ -38,5 +38,12 @@ describe('stopsLabel', () => {
     expect(stopsLabel(0)).toBe('Direct')
     expect(stopsLabel(1)).toBe('1 stop')
     expect(stopsLabel(2)).toBe('2 stops')
+  })
+})
+
+describe('arrivesBeforeDepartureLocally', () => {
+  it('detects eastbound date line crossings', () => {
+    expect(arrivesBeforeDepartureLocally('2024-03-15T21:00:00+11:00', '2024-03-15T18:00:00-07:00')).toBe(true)
+    expect(arrivesBeforeDepartureLocally('2024-03-15T08:30:00-04:00', '2024-03-15T11:45:00-07:00')).toBe(false)
   })
 })

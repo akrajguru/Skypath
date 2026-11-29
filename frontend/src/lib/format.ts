@@ -52,3 +52,11 @@ export function stopsLabel(stops: number): string {
   if (stops === 0) return 'Direct'
   return stops === 1 ? '1 stop' : `${stops} stops`
 }
+
+/**
+ * True when the local arrival timestamp reads earlier than the local departure one, which only
+ * happens when flying east across the International Date Line (e.g. SYD -> LAX).
+ */
+export function arrivesBeforeDepartureLocally(departureIso: string, arrivalIso: string): boolean {
+  return arrivalIso.slice(0, 19) < departureIso.slice(0, 19)
+}
