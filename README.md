@@ -44,8 +44,8 @@ npm run dev
 ### Tests
 
 ```bash
-cd backend  && mvn test        # 43 tests: rules, search, data loading, API, the 6 assignment scenarios
-cd frontend && npm test        # 27 tests: validation, formatting, sorting, UI states
+cd backend  && mvn test        # 55 tests: rules, search, caching, data loading, API, the 6 assignment scenarios
+cd frontend && npm test        # 28 tests: validation, formatting, sorting and stop filters, UI states
 ```
 
 ---
@@ -62,7 +62,7 @@ fewer stops, then earliest departure, so the order is deterministic).
   "origin": { "code": "JFK", "name": "...", "city": "New York", "country": "US", "timezone": "America/New_York" },
   "destination": { "code": "LAX", ... },
   "date": "2024-03-15",
-  "count": 27,
+  "count": 24,
   "itineraries": [
     {
       "id": "SP110-SP120",
@@ -116,7 +116,7 @@ against the real dataset.
 
 | # | Search | Result |
 |---|--------|--------|
-| 1 | JFK → LAX | 27 itineraries: 3 direct, 14 one-stop, 10 two-stop |
+| 1 | JFK → LAX | 24 itineraries: 3 direct, 12 one-stop, 9 two-stop (all via US airports; see assumption 2) |
 | 2 | SFO → NRT | 6 itineraries. The one-stop SFO→LAX→NRT (SP998 + SP500) has a layover of **exactly 90 min** and is included (minimums are inclusive). Every SFO→…→LAX→NRT connection uses the 90-minute international minimum even when the inbound leg is domestic. |
 | 3 | BOS → SEA | No direct flight; 13 itineraries via DEN, DFW, ORD, ATL, MIA, LAX, SFO |
 | 4 | JFK → JFK | `400 SAME_ORIGIN_AND_DESTINATION` (the form also blocks it before calling the API) |
@@ -124,7 +124,8 @@ against the real dataset.
 | 6 | SYD → LAX | 2 direct flights of 15h each, e.g. departs 21:00 Sydney, arrives 18:00 the same date in LA. The UI tags these "Crosses date line". |
 
 In addition, the search was cross-checked against an independent brute-force implementation over
-**all 600 ordered airport pairs** for 2024-03-15 (2,480 itineraries); results matched exactly.
+**all 600 ordered airport pairs** for 2024-03-15 (2,455 itineraries with the current rules, including
+the domestic-only rule); results matched exactly.
 
 ---
 
@@ -138,11 +139,11 @@ skypath/
 │       ├── data/                FlightDataLoader – parses & sanitises flights.json
 │       ├── search/              ConnectionRules, ItinerarySearchService, Itinerary, Layover
 │       ├── api/                 Controller, DTOs, request validation, error handling
-│       └── config/              Wiring + typed configuration properties
+│       └── config/              Wiring, search-result caching, typed configuration properties
 ├── frontend/                    React + TS (Vite), nginx in Docker
 │   └── src/
 │       ├── api/                 Typed client + response types
-│       ├── lib/                 Pure logic: validation, formatting, sorting (unit tested)
+│       ├── lib/                 Pure logic: validation, formatting, sorting, stop filters (unit tested)
 │       └── components/          SearchForm, AirportInput, Results, ItineraryCard
 ├── docker-compose.yml
 └── flights.json
@@ -159,14 +160,22 @@ time verbatim; the frontend deliberately reads the clock from the string instead
 
 **The search is a depth-limited DFS over flights, not airports.** The state is "the flight I just
 landed on", which is what connection rules depend on. At load time each airport's departures are
-sorted by instant, so finding legal onward flights is a binary search for `arrival + min layover`
+sorted by instant, so the first flights of the day are found with a binary search on the local
+departure date instead of a scan of every departure, and finding legal onward flights is a binary search for `arrival + min layover`
 plus a scan up to `arrival + 6h`: work scales with the number of *legal* connections, not with the
-whole schedule. Airports are never revisited within an itinerary (no A→B→A→C loops), and
-expansion stops at the destination and at three segments.
+whole schedule. Airports are never revisited within an itinerary (no A→B→A→C loops),
+expansion stops at the destination and at three segments, and when origin and destination are in
+the same country the search never steps into another country (assumption 2).
 
 The 6-hour cap is what makes this cheap: a full graph search (Dijkstra/A\*) is unnecessary because
 we need *all* valid itineraries, not just the best one, and the layover window keeps the branching
 factor small. For this dataset a full HTTP round trip for a search takes about 2 ms locally after warm-up.
+
+**Search results are cached.** `ItinerarySearchService.search` is `@Cacheable("searches")`, keyed on
+origin, destination and date, backed by Caffeine with `maximumSize=100` (`application.yml`). The
+schedule is static after startup, so cached entries never go stale. Failed searches (unknown
+airport, same origin and destination) throw and are not cached. `SearchCachingTest` covers this
+against the real Spring context.
 
 **Business rules live in one small class.** `ConnectionRules` owns min/max layovers and the
 domestic test; it is configured from `application.yml`, validated on construction, and unit tested
@@ -188,7 +197,9 @@ arrival-before-departure in real time, self-loops and duplicates.
 **Money is `BigDecimal`** on the backend to avoid floating-point drift when summing fares.
 
 **Frontend state is a discriminated union** (`idle | loading | success | error`), so impossible
-combinations (e.g. loading *and* error) cannot be represented. Pure logic (validation, formatting,
+combinations (e.g. loading *and* error) cannot be represented. Results have a left-hand filter
+panel: *Sort by* radio buttons (shortest travel time, lowest price, earliest departure) and *Stops*
+checkboxes (Nonstop, 1 Stop, 2+ Stops) that can be combined, each showing its match count. Pure logic (validation, formatting,
 sorting) lives in `lib/` and is tested without rendering.
 
 ### Assumptions (where the brief was ambiguous)
@@ -197,7 +208,9 @@ sorting) lives in `lib/` and is tested without rendering.
    origin, the connecting airport and the outbound flight's destination are all in the same
    country, i.e. *both* flights are within one country. LHR→JFK→LAX is therefore an international
    connection at JFK (the traveller clears immigration), as is SFO→LAX→NRT.
-2. **Avoiding international Layovers for domestic flights.** International layover options get filtered out for domestic flights 
+2. **Domestic searches stay domestic.** When origin and destination are in the same country, only
+   itineraries that stay inside that country are returned, so a US→US search never connects
+   through a foreign airport. This removes three JFK→LAX itineraries that went via YYZ or MEX.
 3. **Layover limits are inclusive:** exactly 45, 90 or 360 minutes is allowed.
 4. **The search date is the local departure date at the origin** (what is printed on the ticket).
    Only the first segment must depart that day; later segments may depart the next day, and the
@@ -215,7 +228,8 @@ sorting) lives in `lib/` and is tested without rendering.
 ### Tradeoffs
 
 - **In-memory, load-on-startup.** Perfect for ~300 flights and a static file; simple, fast and
-  easy to test. It does not support live schedule updates or horizontal scaling with shared state.
+  easy to test. It does not support live schedule updates or horizontal scaling with shared state,
+  and the result cache is per instance.
 - **Exhaustive search for a single date, then sort.** Returning *all* valid itineraries is what the brief asks for and
   is cheap here. With a real schedule (tens of thousands of flights a day) I would switch to a
   bounded search that keeps the top-K by duration and prunes branches that cannot beat the K-th
