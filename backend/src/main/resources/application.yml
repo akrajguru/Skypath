@@ -1,0 +1,21 @@
+server:
+  port: 8080
+
+skypath:
+  # Path to the flights dataset. Defaults to the copy at the repository root so that
+  # `mvn spring-boot:run` works from the backend/ directory; Docker overrides it.
+  data-file: ${SKYPATH_DATA_FILE:../flights.json}
+  # Comma-separated list of origins allowed to call the API directly (local dev only;
+  # in Docker the frontend proxies /api so CORS is not involved).
+  cors-allowed-origins: ${SKYPATH_CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
+  connection-rules:
+    min-domestic-layover: 45m
+    min-international-layover: 90m
+    max-layover: 6h
+    max-segments: 3
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
