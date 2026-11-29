@@ -81,7 +81,7 @@ export default function App() {
         <h1>
           <span aria-hidden="true">✈</span> SkyPath
         </h1>
-        <p>Find direct flights and connections with up to two stops.</p>
+        <p>Finding Your Best Itinerary Today</p>
       </header>
 
       <main>

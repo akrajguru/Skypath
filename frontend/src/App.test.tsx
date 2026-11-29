@@ -144,11 +144,11 @@ describe('App', () => {
     const user = await fillAndSubmit('JFK', 'LAX')
     await findSummary(/2 itineraries/)
 
-    await user.selectOptions(screen.getByLabelText(/sort by/i), 'price')
+    await user.click(screen.getByLabelText(/lowest price/i))
     let cards = screen.getAllByRole('article')
     expect(cards[0]).toHaveAccessibleName(/1 stop/)
 
-    await user.selectOptions(screen.getByLabelText(/stops/i), '0')
+    await user.click(screen.getByLabelText(/nonstop/i))
     cards = screen.getAllByRole('article')
     expect(cards).toHaveLength(1)
     expect(cards[0]).toHaveAccessibleName(/Direct/)

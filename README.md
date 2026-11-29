@@ -197,25 +197,26 @@ sorting) lives in `lib/` and is tested without rendering.
    origin, the connecting airport and the outbound flight's destination are all in the same
    country, i.e. *both* flights are within one country. LHR→JFK→LAX is therefore an international
    connection at JFK (the traveller clears immigration), as is SFO→LAX→NRT.
-2. **Layover limits are inclusive:** exactly 45, 90 or 360 minutes is allowed.
-3. **The search date is the local departure date at the origin** (what is printed on the ticket).
+2. **Avoiding international Layovers for domestic flights.** International layover options get filtered out for domestic flights 
+3. **Layover limits are inclusive:** exactly 45, 90 or 360 minutes is allowed.
+4. **The search date is the local departure date at the origin** (what is printed on the ticket).
    Only the first segment must depart that day; later segments may depart the next day, and the
    journey may arrive days later in local terms.
-4. **"Total travel duration"** is first departure to final arrival in real elapsed time,
+5. **"Total travel duration"** is first departure to final arrival in real elapsed time,
    layovers included.
-5. **Origin = destination** is a validation error (400) rather than an empty list, since it is
+6. **Origin = destination** is a validation error (400) rather than an empty list, since it is
    never a meaningful search. A date with no flights is a normal empty result (200).
-6. **No airport revisits** within an itinerary. A route like JFK→ORD→JFK→LAX is technically legal
+7. **No airport revisits** within an itinerary. A route like JFK→ORD→JFK→LAX is technically legal
    under the stated rules, but no traveller wants it.
-7. **Currency** isn't in the data; prices are shown as USD.
-8. **No result cap / pagination.** The largest result set in this dataset is a few dozen
+8. **Currency** isn't in the data; prices are shown as USD.
+9. **No result cap / pagination.** The largest result set in this dataset is a few dozen
    itineraries, so returning all of them keeps the API simple.
 
 ### Tradeoffs
 
 - **In-memory, load-on-startup.** Perfect for ~300 flights and a static file; simple, fast and
   easy to test. It does not support live schedule updates or horizontal scaling with shared state.
-- **Exhaustive search, then sort.** Returning *all* valid itineraries is what the brief asks for and
+- **Exhaustive search for a single date, then sort.** Returning *all* valid itineraries is what the brief asks for and
   is cheap here. With a real schedule (tens of thousands of flights a day) I would switch to a
   bounded search that keeps the top-K by duration and prunes branches that cannot beat the K-th
   result.
@@ -232,14 +233,16 @@ sorting) lives in `lib/` and is tested without rendering.
 
 ### What I'd improve with more time
 
-- Top-K / streaming search and pagination for large schedules; caching of popular searches.
-- Price-aware ranking (e.g. Pareto front of duration vs price) and "best" scoring.
+- Top-K / streaming search and pagination for large schedules;
+- Price-aware ranking (e.g. A balance of duration vs price) and "best" scoring.
 - Per-airport minimum connection times and terminal changes; airline interlining rules.
 - OpenAPI spec generated from the controller, and generated TypeScript types from it.
 - End-to-end tests (Playwright) running against `docker compose` in CI; a GitHub Actions
   pipeline running both test suites and linters on every push.
 - A richer airport picker (search by city or name, recent searches) and a date-range view.
 - Structured logging and request metrics (Micrometer/Prometheus).
+- Improved Caching - fine-tuned for our use-case viz. LRU, etc
+- Additional Features - Round Trip estimation, price based on number of Adults/kids/senior citizens traveling.
 
 ---
 

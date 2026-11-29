@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Itinerary, SearchResponse } from '../api/types'
 import { formatDate } from '../lib/format'
-import { sortAndFilter, type SortKey, type StopsFilter } from '../lib/results'
+import { SORT_OPTIONS, STOPS_OPTIONS, matchesStops, sortAndFilter, type SortKey, type StopsOption } from '../lib/results'
 import { ItineraryCard } from './ItineraryCard'
 
 function highlights(itineraries: Itinerary[]): Map<string, string[]> {
@@ -17,9 +17,24 @@ function highlights(itineraries: Itinerary[]): Map<string, string[]> {
 
 export function Results({ data }: { data: SearchResponse }) {
   const [sort, setSort] = useState<SortKey>('duration')
-  const [stops, setStops] = useState<StopsFilter>('any')
+  const [stops, setStops] = useState<ReadonlySet<StopsOption>>(new Set())
   const visible = useMemo(() => sortAndFilter(data.itineraries, sort, stops), [data, sort, stops])
   const badges = useMemo(() => highlights(data.itineraries), [data])
+  const stopCounts = useMemo(
+    () =>
+      Object.fromEntries(
+        STOPS_OPTIONS.map((o) => [o.value, data.itineraries.filter((it) => matchesStops(it.stops, o.value)).length]),
+      ) as Record<StopsOption, number>,
+    [data],
+  )
+
+  const toggleStops = (option: StopsOption) =>
+    setStops((prev) => {
+      const next = new Set(prev)
+      if (next.has(option)) next.delete(option)
+      else next.add(option)
+      return next
+    })
 
   if (data.count === 0) {
     return (
@@ -41,36 +56,47 @@ export function Results({ data }: { data: SearchResponse }) {
           <strong>{data.count}</strong> {data.count === 1 ? 'itinerary' : 'itineraries'} from {data.origin.city} to {data.destination.city} ·{' '}
           {formatDate(data.date)}
         </p>
-        <div className="controls">
-          <label>
-            Sort by{' '}
-            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-              <option value="duration">Shortest travel time</option>
-              <option value="price">Lowest price</option>
-              <option value="departure">Earliest departure</option>
-            </select>
-          </label>
-          <label>
-            Stops{' '}
-            <select value={stops} onChange={(e) => setStops(e.target.value as StopsFilter)}>
-              <option value="any">Any</option>
-              <option value="0">Direct only</option>
-              <option value="1">Up to 1 stop</option>
-            </select>
-          </label>
+      </div>
+      <div className="results-layout">
+        <aside className="filters" aria-label="Filters">
+          <fieldset>
+            <legend>Sort by</legend>
+            {SORT_OPTIONS.map((o) => (
+              <label key={o.value}>
+                <input type="radio" name="sort" value={o.value} checked={sort === o.value} onChange={() => setSort(o.value)} />
+                {o.label}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset>
+            <legend>Stops</legend>
+            {STOPS_OPTIONS.map((o) => (
+              <label key={o.value}>
+                <input type="checkbox" checked={stops.has(o.value)} onChange={() => toggleStops(o.value)} />
+                {o.label} <span className="muted">({stopCounts[o.value]})</span>
+              </label>
+            ))}
+            {stops.size > 0 && (
+              <button type="button" className="clear-filters" onClick={() => setStops(new Set())}>
+                Clear stops filter
+              </button>
+            )}
+          </fieldset>
+        </aside>
+        <div>
+          {visible.length === 0 ? (
+            <p className="state state--empty">No itineraries match these filters.</p>
+          ) : (
+            <ul className="results">
+              {visible.map((it) => (
+                <li key={it.id}>
+                  <ItineraryCard itinerary={it} badges={badges.get(it.id)} />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
-      {visible.length === 0 ? (
-        <p className="state state--empty">No itineraries match these filters.</p>
-      ) : (
-        <ul className="results">
-          {visible.map((it) => (
-            <li key={it.id}>
-              <ItineraryCard itinerary={it} badges={badges.get(it.id)} />
-            </li>
-          ))}
-        </ul>
-      )}
       <p className="muted footnote">Times are local to each airport. Prices in USD.</p>
     </section>
   )
